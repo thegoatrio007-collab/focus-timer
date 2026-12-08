@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Timer</title>
+<style>
+  :root { --bg: #faf7f2; --fg: #1f2421; --accent: #c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16181a; --fg: #eeeeee; --accent: #ea580c; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; text-align: center; }
+  h1 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+  #time { margin: .2em 0; font-size: clamp(4rem, 22vw, 8rem); font-variant-numeric: tabular-nums; }
+  button { margin: .2em; padding: .7em 1.2em; font: inherit; color: inherit; background: transparent; border: 2px solid var(--accent); border-radius: 999px; cursor: pointer; }
+  #start { background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="mode">Focus</h1>
+  <div id="time">25:00</div>
+  <button id="start">Start</button>
+  <button id="reset">Reset</button>
+  <button id="skip">Skip</button>
+  <p>Focus sessions done: <strong id="count">0</strong></p>
+</main>
+<script>
+const MINUTES = { 'Focus': 25, 'Short break': 5, 'Long break': 15 };
+const $ = id => document.getElementById(id);
+let mode = 'Focus', done = 0, left = MINUTES[mode] * 60, endsAt = null, audio;
+
+function render() {
+  const text = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+  $('time').textContent = text;
+  $('mode').textContent = mode;
+  $('count').textContent = done;
+  $('start').textContent = endsAt ? 'Pause' : 'Start';
+  document.title = text + ' - ' + mode;
+}
+
+function setMode(next) {
+  mode = next;
+  left = MINUTES[mode] * 60;
+  endsAt = null;
+}
+
+function nextMode(completed) {
+  if (mode !== 'Focus') return setMode('Focus');
+  if (completed) done++;
+  setMode(completed && done % 4 === 0 ? 'Long break' : 'Short break');
+}
+
+function beep() {
+  if (!audio) return;
+  const osc = audio.createOscillator();
+  osc.connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + 0.6);
+}
+
+// Uses the clock, not a counter, so the time stays correct in background tabs.
+function tick() {
+  if (!endsAt) return;
+  left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+  if (left === 0) { beep(); nextMode(true); }
+  render();
+}
+
+$('start').onclick = () => {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!audio && Audio) audio = new Audio();
+  if (endsAt) { tick(); endsAt = null; }
+  else endsAt = Date.now() + left * 1000;
+  render();
+};
+$('reset').onclick = () => { setMode(mode); render(); };
+$('skip').onclick = () => { nextMode(false); render(); };
+
+setInterval(tick, 250);
+render();
+</script>
+</body>
+</html>
